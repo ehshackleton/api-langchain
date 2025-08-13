@@ -1,0 +1,169 @@
+#+TITLE: Integrando APIs de LLM con LangChain
+#+SUBTITLE: Traducción al español - Capítulo 2 del libro "Generative AI Apps with LangChain and Python" de Rabi Jay
+#+AUTHOR: Sebastian Godoy Olivares
+#+EMAIL: shackleto@riseup.net
+#+DATE: <2025-08-10 dom>
+#+DESCRIPTION: Traducción al español del Capítulo 1 del libro Generative AI Apps with LangChain and Python de Rabi Jay.
+#+KEYWORDS: LangChain, LLM, IA generativa, Python
+#+LANGUAGE: es
+#+OPTIONS: toc:nil num:nil
+#+CATEGORY: Inteligencia Artificial
+#+TAGS: IA, LLM, LangChain, Traducción
+
+* Capítulo 2 Integrando APIs de LLM con LangChain
+
+* Resumen y traducción – Capítulo 2
+
+La sección presenta un ejemplo práctico de cómo usar **LangChain** para interactuar con un modelo de lenguaje de OpenAI, aprovechando clases clave:
+
+* *OpenAI* (de `langchain.llms`):
+para conectarse al modelo.
+* *PromptTemplate* (de `langchain.prompts`):
+para definir la plantilla del *prompt*.
+* *LLMChain* (de `langchain.chains`):
+para unir un modelo y una plantilla y así generar respuestas.
+
+* Flujo del ejemplo:
+
+1. Se configura la clave de API de OpenAI en una variable de entorno.
+2. Se crea una plantilla con una variable `{user_input}`.
+3. Se instancia `OpenAI()` como el modelo.
+4. Se crea un `LLMChain` combinando el modelo y la plantilla.
+5. El usuario ingresa un *prompt* (por ejemplo, “Cuenta la historia de la Tierra”).
+6. El método `.run()` genera la respuesta y se imprime.
+
+* Ingeniería de *prompts* dentro de LangChain
+
+LangChain facilita experimentar con:
+
+* *Parámetros* como /temperature/ (creatividad), /max_tokens/ (longitud) o /stop/ (secuencias de corte).
+* Diferentes formatos de *prompt* para ajustar creatividad, coherencia y relevancia.
+
+#+begin_src python
+chain = LLMChain(
+    llm=llm,
+    prompt=prompt_template,
+    llm_kwargs={
+        "temperature": 0.7,
+        "max_tokens": 100,
+        "stop": ["\n"]
+    }
+)
+#+end_src
+
+
+* 1) Qué va a hacer
+
+** Entra:
+tema + tipo de pieza (p. ej., “post de blog”, “tuit”, “descripción de producto”) + tono + longitud.
+** Sale:
+texto listo, con título y cuerpo.
+
+* 2) Setup rápido
+
+** 1. Crea un entorno (opcional pero recomendado):
+
+#+begin_src bash
+python -m venv .venv && source .venv  # en Windows: .venv\Scripts\activate
+#+end_src
+
+** 2. Instala librerías:
+
+#+begin_src bash
+pip install langchain langchain-openai langchain-community python-dotenv
+#+end_src
+o
+#+begin_src bash
+pip install --no-cache-dir -r requirements.txt
+#+end_src
+
+** 3. Guarda tu clave de OpenAI en un `.env`:
+#+begin_src bash  :tangle .env
+OPENAI_API_KEY=aqui_tu_api_token
+#+end_src
+
+* 3) Minimal viable script (CLI)
+
+#+begin_src python :tangle contenido.py
+import os
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+
+load_dotenv()  # lee .env
+llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.7)  # puedes usar gpt-4o, gpt-4.1, etc.
+
+prompt = ChatPromptTemplate.from_messages([
+    ("system",
+     "Eres un creador de contenido profesional. "
+     "Respetas el tono pedido y estructuras el texto de forma clara."),
+    ("user",
+     "Crea un {tipo} sobre el tema: '{tema}'.\n"
+     "Tono: {tono}\n"
+     "Longitud aproximada: {longitud}\n"
+     "Incluye un título atractivo y subtítulos cuando tenga sentido.")
+])
+
+chain = prompt | llm | StrOutputParser()
+
+def generar(tipo, tema, tono="neutral", longitud="media"):
+    return chain.invoke({"tipo": tipo, "tema": tema, "tono": tono, "longitud": longitud})
+
+if __name__ == "__main__":
+    tipo = input("Tipo de pieza (blog/tuit/descripcion/etc): ").strip()
+    tema = input("Tema: ").strip()
+    tono = input("Tono (amigable/profesional/divertido/etc): ").strip() or "neutral"
+    longitud = input("Longitud (corta/media/larga): ").strip() or "media"
+
+    resultado = generar(tipo, tema, tono, longitud)
+    print("\n--- CONTENIDO GENERADO ---\n")
+    print(resultado)
+#+end_src
+
+** ejecuta:
+
+#+begin_src bash
+python generador.py
+#+end_src
+
+* 4) Mejora la calidad poco a poco
+
+** Control de formato con “marcadores”:
+
+- Pide siempre `Título: ...` y `Cuerpo: ...`.
+- Few-shot (dar ejemplos en el prompt) para fijar estilo.
+- Ajusta `temperature` (0.3 = más preciso, 0.9 = más creativo).
+- Añade límites: “máximo 300 palabras”.
+
+Ejemplo de ajuste del mensaje `user`:
+
+#+begin_src  python
+Crea un {tipo} (máx. 300 palabras) sobre: '{tema}'.
+Tono: {tono}. Longitud: {longitud}.
+Formato:
+Título:
+Cuerpo:
+#+end_src
+
+
+* 5) Guardar a archivo y variantes
+
+Para guardar en Markdown y generar varias versiones:
+
+#+begin_src python
+from datetime import datetime
+from pathlib import Path
+
+def guardar_md(texto, prefijo="contenido"):
+    Path("salidas").mkdir(exist_ok=True)
+    nombre = f"salidas/{prefijo}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"
+    Path(nombre).write_text(texto, encoding="utf-8")
+    return nombre
+
+# generar 3 variantes
+variantes = [generar("post de blog", "beneficios de caminar 1 km al día", "amigable", "corta") for _ in range(3)]
+for i, v in enumerate(variantes, 1):
+    ruta = guardar_md(v, f"post-{i}")
+    print(f"Guardado: {ruta}")
+#+end_src
