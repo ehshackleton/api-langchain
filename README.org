@@ -124,7 +124,7 @@ if __name__ == "__main__":
 ** ejecuta:
 
 #+begin_src bash
-python generador.py
+python contenido.py
 #+end_src
 
 * 4) Mejora la calidad poco a poco
